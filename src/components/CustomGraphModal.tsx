@@ -83,14 +83,14 @@ export const CustomGraphModal: React.FC<CustomGraphModalProps> = ({
   const [title, setTitle] = useState<string>('Soal Custom');
   const [directed, setDirected] = useState<boolean>(false);
 
-  // Matrix mode state
+  // Matrix mode state (disimpan sebagai string agar input bisa dikosongkan saat mengedit)
   const [size, setSize] = useState<number>(4);
   const [labelsRaw, setLabelsRaw] = useState<string>('a, b, c, d');
-  const [matrix, setMatrix] = useState<number[][]>([
-    [0, 1, 1, 0],
-    [1, 0, 0, 1],
-    [1, 0, 0, 1],
-    [0, 1, 1, 0],
+  const [matrix, setMatrix] = useState<string[][]>([
+    ['0', '1', '1', '0'],
+    ['1', '0', '0', '1'],
+    ['1', '0', '0', '1'],
+    ['0', '1', '1', '0'],
   ]);
   const [pasteText, setPasteText] = useState<string>('');
   const [showPasteBox, setShowPasteBox] = useState<boolean>(false);
@@ -101,7 +101,7 @@ export const CustomGraphModal: React.FC<CustomGraphModalProps> = ({
   );
 
   // Query target length
-  const [targetLength, setTargetLength] = useState<number>(3);
+  const [targetLength, setTargetLength] = useState<string>('3');
   const [error, setError] = useState<string>('');
 
   const parsedLabels = useMemo(() => {
@@ -119,22 +119,51 @@ export const CustomGraphModal: React.FC<CustomGraphModalProps> = ({
     setLabelsRaw(defaultLabels(clamped).join(', '));
     setMatrix((prev) =>
       Array.from({ length: clamped }, (_, i) =>
-        Array.from({ length: clamped }, (_, j) => prev[i]?.[j] ?? 0)
+        Array.from({ length: clamped }, (_, j) => prev[i]?.[j] ?? '0')
       )
     );
     setError('');
   };
 
   const handleCellChange = (i: number, j: number, raw: string) => {
-    const val = Math.max(0, Math.min(6, Number.parseInt(raw || '0', 10) || 0));
+    const digits = raw.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+    const normalized =
+      digits === '' ? '' : String(Math.min(6, Number.parseInt(digits, 10)));
     setMatrix((prev) => {
       const next = prev.map((row) => [...row]);
-      next[i][j] = val;
+      next[i][j] = normalized;
       if (!directed && i !== j) {
-        next[j][i] = val;
+        next[j][i] = normalized;
       }
       return next;
     });
+  };
+
+  const handleCellBlur = (i: number, j: number) => {
+    setMatrix((prev) => {
+      if (prev[i]?.[j] !== '') return prev;
+      const next = prev.map((row) => [...row]);
+      next[i][j] = '0';
+      if (!directed && i !== j) {
+        next[j][i] = '0';
+      }
+      return next;
+    });
+  };
+
+  const handleLengthChange = (raw: string) => {
+    const digits = raw.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+    if (digits === '') {
+      setTargetLength('');
+      return;
+    }
+    const clamped = Math.min(10, Number.parseInt(digits, 10));
+    setTargetLength(String(clamped));
+  };
+
+  const handleLengthBlur = () => {
+    const parsed = Number.parseInt(targetLength || '1', 10);
+    setTargetLength(String(Math.max(1, Math.min(10, Number.isNaN(parsed) ? 1 : parsed))));
   };
 
   const handleParsePaste = () => {
@@ -147,7 +176,7 @@ export const CustomGraphModal: React.FC<CustomGraphModalProps> = ({
           .replace(/[[\],;]/g, ' ')
           .trim()
           .split(/\s+/)
-          .map((tok) => Math.max(0, Math.min(6, Number.parseInt(tok, 10) || 0)))
+          .map((tok) => String(Math.max(0, Math.min(6, Number.parseInt(tok, 10) || 0))))
       );
 
     if (rows.length < 2 || rows.length > 8) {
@@ -181,8 +210,12 @@ export const CustomGraphModal: React.FC<CustomGraphModalProps> = ({
         return;
       }
 
+      const numericMatrix = matrix.map((row) =>
+        row.map((cell) => Math.max(0, Math.min(6, Number.parseInt(cell || '0', 10) || 0)))
+      );
+      const safeLength = Math.max(1, Math.min(10, Number.parseInt(targetLength || '1', 10) || 1));
       const vertices = arrangeInCircle(parsedLabels);
-      const edges = edgesFromMatrix(vertices, matrix, directed);
+      const edges = edgesFromMatrix(vertices, numericMatrix, directed);
 
       onApply({
         name: cleanName,
@@ -194,7 +227,7 @@ export const CustomGraphModal: React.FC<CustomGraphModalProps> = ({
         edges,
         startId: vertices[0]?.id ?? '',
         endId: vertices[vertices.length - 1]?.id ?? '',
-        length: Math.max(1, Math.min(10, targetLength)),
+        length: safeLength,
       });
       return;
     }
@@ -217,6 +250,7 @@ export const CustomGraphModal: React.FC<CustomGraphModalProps> = ({
       to,
     }));
 
+    const safeLength = Math.max(1, Math.min(10, Number.parseInt(targetLength || '1', 10) || 1));
     onApply({
       name: cleanName,
       description: `Graf custom dari daftar sisi (${vertices.length} simpul, ${edges.length} sisi, ${
@@ -227,7 +261,7 @@ export const CustomGraphModal: React.FC<CustomGraphModalProps> = ({
       edges,
       startId: vertices[0]?.id ?? '',
       endId: vertices[vertices.length - 1]?.id ?? '',
-      length: Math.max(1, Math.min(10, targetLength)),
+      length: safeLength,
     });
   };
 
@@ -304,16 +338,14 @@ export const CustomGraphModal: React.FC<CustomGraphModalProps> = ({
                 </label>
                 <input
                   id="custom-r"
-                  type="number"
-                  min={1}
-                  max={10}
-                  className="text-input"
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={2}
+                  className="text-input mono-input"
                   value={targetLength}
-                  onChange={(e) =>
-                    setTargetLength(
-                      Math.max(1, Math.min(10, Number.parseInt(e.target.value || '1', 10) || 1))
-                    )
-                  }
+                  onFocus={(e) => e.target.select()}
+                  onChange={(e) => handleLengthChange(e.target.value)}
+                  onBlur={handleLengthBlur}
                 />
               </div>
             </div>
@@ -434,12 +466,14 @@ export const CustomGraphModal: React.FC<CustomGraphModalProps> = ({
                         {parsedLabels.map((colLbl, j) => (
                           <input
                             key={`mc-${i}-${j}`}
-                            type="number"
-                            min={0}
-                            max={6}
+                            type="text"
+                            inputMode="numeric"
+                            maxLength={1}
                             className="matrix-edit-input"
-                            value={matrix[i]?.[j] ?? 0}
+                            value={matrix[i]?.[j] ?? ''}
+                            onFocus={(e) => e.target.select()}
                             onChange={(e) => handleCellChange(i, j, e.target.value)}
+                            onBlur={() => handleCellBlur(i, j)}
                             aria-label={`Entri ${rowLbl} ke ${colLbl}`}
                           />
                         ))}

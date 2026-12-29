@@ -23,7 +23,7 @@ export const MatrixViewer: React.FC<MatrixViewerProps> = ({
 }) => {
   const [selectedPower, setSelectedPower] = useState<number>(targetLength);
   const [isEditing, setIsEditing] = useState(false);
-  const [draft, setDraft] = useState<number[][]>([]);
+  const [draft, setDraft] = useState<string[][]>([]);
 
   useEffect(() => {
     setSelectedPower(targetLength);
@@ -34,24 +34,42 @@ export const MatrixViewer: React.FC<MatrixViewerProps> = ({
 
   const startEditing = () => {
     const base = powers[1] ?? [];
-    setDraft(base.map((row) => row.map((v) => Number(v))));
+    setDraft(base.map((row) => row.map((v) => v.toString())));
     setIsEditing(true);
   };
 
   const handleDraftChange = (i: number, j: number, raw: string) => {
-    const val = Math.max(0, Math.min(6, Number.parseInt(raw || '0', 10) || 0));
+    // Izinkan kosong saat mengetik/hapus, buang karakter non-angka dan nol di depan
+    const digits = raw.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+    const normalized =
+      digits === '' ? '' : String(Math.min(6, Number.parseInt(digits, 10)));
     setDraft((prev) => {
       const copy = prev.map((row) => [...row]);
-      copy[i][j] = val;
+      copy[i][j] = normalized;
       if (!directed && i !== j) {
-        copy[j][i] = val;
+        copy[j][i] = normalized;
+      }
+      return copy;
+    });
+  };
+
+  const handleDraftBlur = (i: number, j: number) => {
+    setDraft((prev) => {
+      if (prev[i]?.[j] !== '') return prev;
+      const copy = prev.map((row) => [...row]);
+      copy[i][j] = '0';
+      if (!directed && i !== j) {
+        copy[j][i] = '0';
       }
       return copy;
     });
   };
 
   const applyDraft = () => {
-    onApplyMatrix(draft);
+    const numeric = draft.map((row) =>
+      row.map((cell) => Math.max(0, Math.min(6, Number.parseInt(cell || '0', 10) || 0)))
+    );
+    onApplyMatrix(numeric);
     setIsEditing(false);
   };
 
@@ -141,12 +159,14 @@ export const MatrixViewer: React.FC<MatrixViewerProps> = ({
                   return (
                     <input
                       key={`edit-${i}-${j}`}
-                      type="number"
-                      min={0}
-                      max={6}
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={1}
                       className="matrix-edit-input"
-                      value={draft[i]?.[j] ?? 0}
+                      value={draft[i]?.[j] ?? ''}
+                      onFocus={(e) => e.target.select()}
                       onChange={(e) => handleDraftChange(i, j, e.target.value)}
+                      onBlur={() => handleDraftBlur(i, j)}
                       aria-label={`Entri baris ${rowV.label} kolom ${colV.label}`}
                     />
                   );
